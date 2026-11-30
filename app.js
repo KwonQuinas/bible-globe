@@ -762,12 +762,12 @@ let fxT=-1e9, fxOn=false, booted=false;
 /* ───────── 효과음: 파일 없이 브라우저에서 합성 (글리치와 같은 길이·같은 박자) ───────── */
 let AC=null, sndMaster=null, sndNoise=null, soundOn=true, lastSnd=0;
 try{ soundOn=localStorage.getItem('bible-globe-sound')!=='off'; }catch(_){}
-function mkNoise(ctx){const n=Math.floor(ctx.sampleRate*.12),b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;return b;}
+function mkNoise(ctx){const n=Math.floor(ctx.sampleRate*.8),b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;return b;}
 function audioUnlock(){   // 브라우저 규칙상 첫 터치·키 입력 뒤에야 소리를 낼 수 있다
   if(!AC){
     const C=window.AudioContext||window.webkitAudioContext; if(!C) return;
     try{AC=new C();}catch(_){AC=null;return;}
-    sndMaster=AC.createGain(); sndMaster.gain.value=.9;
+    sndMaster=AC.createGain(); sndMaster.gain.value=.7;
     const lim=AC.createDynamicsCompressor(); lim.threshold.value=-14; lim.ratio.value=8;
     sndMaster.connect(lim); lim.connect(AC.destination); sndNoise=mkNoise(AC);
   }
@@ -775,32 +775,48 @@ function audioUnlock(){   // 브라우저 규칙상 첫 터치·키 입력 뒤�
 }
 ['pointerdown','touchend','keydown'].forEach(ev=>window.addEventListener(ev,audioUnlock,{passive:true}));
 function synthGlitch(ctx,out,noise,t0,night){
-  const R=Math.random, F=night?.78:1, FLOOR=.0001;
-  const env=(g,t,peak,att,end)=>{g.gain.setValueAtTime(FLOOR,t);g.gain.linearRampToValueAtTime(peak,t+att);g.gain.exponentialRampToValueAtTime(FLOOR,t+end);};
-  // 1) 화면이 끊기는 순간의 낮은 '툭'
-  {const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.setValueAtTime(120*F,t0);o.frequency.exponentialRampToValueAtTime(46,t0+.16);
-   env(g,t0,.5,.004,.2);o.connect(g);g.connect(out);o.start(t0);o.stop(t0+.22);}
-  // 1-b) 휴대폰 스피커에서도 들리도록 '딱' 하는 중간 음역 클릭
-  {const src=ctx.createBufferSource(),lp=ctx.createBiquadFilter(),g=ctx.createGain();src.buffer=noise;lp.type='lowpass';lp.frequency.value=2200*F;
-   env(g,t0,.32,.002,.04);src.connect(lp);lp.connect(g);g.connect(out);src.start(t0,0,.05);}
-  // 2) 위에서 아래로 쓸고 지나가는 스캔선: 높은 음에서 낮은 음으로
-  {const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.setValueAtTime(2300*F,t0);o.frequency.exponentialRampToValueAtTime(260,t0+.58);
-   env(g,t0,.07,.05,.6);o.connect(g);g.connect(out);o.start(t0);o.stop(t0+.62);}
-  // 3) 화면 조각이 찢어지는 잡음 (60ms 박자, 갈수록 약해짐)
-  const STEPS=9, SCALE=[330,440,587,660,880,1175,1760];
-  for(let i=0;i<STEPS;i++){
-    const k=1-i/STEPS, ts=t0+.02+i*.06;
-    if(i>2&&R()<.28) continue;                       // 가끔 끊겨서 더듬는 느낌
-    const dur=.022+R()*.04, src=ctx.createBufferSource(), bp=ctx.createBiquadFilter(), g=ctx.createGain();
-    src.buffer=noise; bp.type='bandpass'; bp.frequency.value=(900+R()*4200)*F; bp.Q.value=1.8+R()*3;
-    env(g,ts,.36*k+.06,.004,dur); src.connect(bp);bp.connect(g);g.connect(out); src.start(ts,R()*.05,dur+.01);
-    // 4) 사이사이 짧은 디지털 '삑'
-    if(R()<.7){
-      const tb=ts+.03, o=ctx.createOscillator(), lp=ctx.createBiquadFilter(), gb=ctx.createGain();
-      o.type='square'; o.frequency.value=SCALE[Math.floor(R()*SCALE.length)]*F; lp.type='lowpass'; lp.frequency.value=2600;
-      env(gb,tb,.04*k+.012,.003,.035); o.connect(lp);lp.connect(gb);gb.connect(out); o.start(tb);o.stop(tb+.04);
+  // '지-지-지직': 끊겼다 이어지는 정전기 잡음 + 전기 웅웅거림 + 톡톡 튀는 지직 소리 (깨지는 소리가 아니라 신호가 흔들리는 소리)
+  const R=Math.random, F=night?.8:1;
+  // [시작, 길이, 세기] — 짧게 두 번 끊기고, 세 번째는 길게 늘어지며 사라진다 (화면의 찢김과 같은 박자)
+  const BURSTS=[[0,.085,1],[.115,.09,.85],[.25,.31,.8]];
+  BURSTS.forEach(([bs,bd,lv],bi)=>{
+    const ts=t0+bs, last=bi===BURSTS.length-1;
+    // 1) 정전기 잡음: 높은 소리에서 낮은 소리로 쓸어내림(스캔선), 2.5ms마다 세기를 무작위로 바꿔 '지직' 질감을 만든다
+    const src=ctx.createBufferSource(); src.buffer=noise; src.loop=true;
+    const hp=ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=700*F;
+    const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=.8;
+    bp.frequency.setValueAtTime((3600-bi*600)*F,ts); bp.frequency.exponentialRampToValueAtTime((1200-bi*200)*F,ts+bd);
+    const gate=ctx.createGain(); gate.gain.value=0;
+    for(let t=0;t<bd;t+=.0025){
+      const env=last?Math.pow(1-t/bd,1.3):1-(t/bd)*.2, drop=R()<(last?.22:.12);   // 가끔 뚝뚝 끊김
+      gate.gain.setValueAtTime(drop?0:lv*env*(.3+.7*Math.pow(R(),.7))*.95,ts+t);
     }
-  }
+    gate.gain.setValueAtTime(0,ts+bd);
+    src.connect(hp);hp.connect(bp);bp.connect(gate);gate.connect(out); src.start(ts,R()*.5); src.stop(ts+bd+.01);
+    // 2) 전기 웅웅거림: 톱니파가 떨리며 흔들림 (낮은 음은 폰 스피커에서 안 나오므로 300Hz 아래는 깎음)
+    const o=ctx.createOscillator(), hh=ctx.createBiquadFilter(), lp=ctx.createBiquadFilter(), gb=ctx.createGain();
+    o.type='sawtooth'; hh.type='highpass'; hh.frequency.value=320; lp.type='lowpass'; lp.frequency.value=2600*F;
+    gb.gain.value=0;
+    for(let t=0;t<bd;t+=.008){
+      o.frequency.setValueAtTime((last?95+R()*55:120+R()*90)*F,ts+t);
+      gb.gain.setValueAtTime(R()<.25?0:.085*lv*(last?Math.pow(1-t/bd,1.1):1),ts+t);
+    }
+    gb.gain.setValueAtTime(0,ts+bd);
+    o.connect(hh);hh.connect(lp);lp.connect(gb);gb.connect(out); o.start(ts); o.stop(ts+bd+.01);
+    // 3) 시작 순간의 짧은 전기 '찌' (높은 음이 순식간에 내려옴)
+    const z=ctx.createOscillator(), gz=ctx.createGain();
+    z.type='sine'; z.frequency.setValueAtTime((3000-bi*400)*F,ts); z.frequency.exponentialRampToValueAtTime(900*F,ts+.035);
+    gz.gain.setValueAtTime(.0001,ts); gz.gain.linearRampToValueAtTime(.09*lv,ts+.003); gz.gain.exponentialRampToValueAtTime(.0001,ts+.04);
+    z.connect(gz);gz.connect(out); z.start(ts); z.stop(ts+.05);
+    // 4) 톡톡 튀는 지직: 1~2ms짜리 아주 짧은 잡음 알갱이
+    const n=Math.round(5+bd*45);
+    for(let i=0;i<n;i++){
+      const tc=ts+R()*bd, g=ctx.createGain(), s2=ctx.createBufferSource(), h2=ctx.createBiquadFilter();
+      s2.buffer=noise; h2.type='highpass'; h2.frequency.value=(1200+R()*1600)*F;
+      g.gain.value=(.1+.2*R())*lv*(last?1-(tc-ts)/bd*.6:1);
+      s2.connect(h2);h2.connect(g);g.connect(out); s2.start(tc,R()*.5,.0012+R()*.0018);
+    }
+  });
 }
 function glitchSound(){
   if(!soundOn||!AC||AC.state!=='running') return;
@@ -1119,7 +1135,7 @@ function buildUI(){
     if(globeOn)flyTo(view.lon,view.lat,150,1500);else flyTo(scene.view[0],scene.view[1],scene.view[2],1500);};
   $('#tGeo').onclick=()=>{showGeo=!showGeo;$('#tGeo').textContent=showGeo?'지리 ✓':'지리';$('#tGeo').classList.toggle('on',showGeo);dirty=true;};
   $('#tRelief').onclick=()=>{showRelief=!showRelief;$('#tRelief').textContent=showRelief?'고저 ✓':'고저';$('#tRelief').classList.toggle('on',showRelief);$('#legend').classList.toggle('show',showRelief);dirty=true;};
-  document.querySelectorAll('#themeSw button').forEach(b=>b.onclick=()=>{if(TH.id===b.dataset.t)return;setTheme(b.dataset.t);toast(b.dataset.t==='night'?'야간모드로 바꿨습니다 (어두운 화면)':'주간모드로 바꿨습니다 (밝은 화면)');});
+  document.querySelectorAll('#themeSw button').forEach(b=>b.onclick=()=>{if(TH.id===b.dataset.t)return;setTheme(b.dataset.t);toast(b.dataset.t==='night'?'야간모드를 켰습니다 (어두운 화면)':'주간모드를 켰습니다 (밝은 화면)');});
   const syncSound=()=>{$('#tSound').textContent=soundOn?'소리 ✓':'소리';$('#tSound').classList.toggle('on',soundOn);};
   syncSound();
   $('#tSound').onclick=()=>{soundOn=!soundOn;syncSound();try{localStorage.setItem('bible-globe-sound',soundOn?'on':'off');}catch(_){}
@@ -1151,7 +1167,7 @@ async function start(){
   buildUI();
   const q=new URLSearchParams(location.search);
   let th0=q.get('theme');try{if(!th0)th0=localStorage.getItem('bible-globe-theme');}catch(_){}
-  if(th0==='night')setTheme('night');
+  setTheme(th0==='night'?'night':'day');   // 처음부터 스위치에 현재 모드를 표시
   resize();
   if(q.get('relief')==='0'){showRelief=false;$('#tRelief').textContent='고저';$('#tRelief').classList.remove('on');$('#legend').classList.remove('show');}
   loadRelief();
@@ -1165,7 +1181,7 @@ async function start(){
   setScene(s0,q.get('static')?false:true);
   if(q.get('static')){const v=scene.view;view.lon=v[0];view.lat=v[1];view.s=fitS(+q.get('z')||v[2]);
     if(q.get('c')){const cc=q.get('c').split(',').map(Number);view.lon=cc[0];view.lat=cc[1];}}
-  if(q.get('debug'))window.__bg={audio:()=>({state:AC&&AC.state,soundOn}),renderGlitch:async()=>{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,oc=new C(1,44100,44100),m=oc.createGain();m.gain.value=.9;m.connect(oc.destination);synthGlitch(oc,m,mkNoise(oc),.01,false);return Array.from((await oc.startRendering()).getChannelData(0));},selectCityKey,setScene,flyTo,selectEdit,setTheme,placeCard,GEOEDITS:typeof GEOEDITS!=='undefined'?GEOEDITS:null};
+  if(q.get('debug'))window.__bg={audio:()=>({state:AC&&AC.state,soundOn}),renderGlitch:async()=>{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,oc=new C(1,44100,44100),m=oc.createGain();m.gain.value=.7;m.connect(oc.destination);synthGlitch(oc,m,mkNoise(oc),.01,false);return Array.from((await oc.startRendering()).getChannelData(0));},selectCityKey,setScene,flyTo,selectEdit,setTheme,placeCard,GEOEDITS:typeof GEOEDITS!=='undefined'?GEOEDITS:null};
   requestAnimationFrame(frame);
   booted=true;
   $('#loading').classList.add('hide');
