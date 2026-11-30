@@ -43,7 +43,8 @@ const THEMES={
   polyA:1,nowA:.72,seaLabel:'#d1eff7',seaHalo:'rgba(24,61,133,.9)',seaSub:'rgba(209,239,247,.85)',landLabel:'rgba(24,61,133,.78)',landSub:'rgba(40,77,116,.85)',
   mtn:'#284d74',ghost:'rgba(24,61,133,.62)',route:'rgba(3,4,90,.85)',routeHalo:'rgba(3,4,90,.92)',pulse:'3,4,90',star:'209,239,247',shk:.55,
   fx1:'rgba(245,199,189,.20)',fx2:'rgba(111,199,224,.22)',fxLine:'209,239,247',
-  oldInk:'#8a2c1a',oldInk2:'#a8452f',oldLine:'122,38,22',nowInk:'#07687a',nowLine:'7,104,122'},
+  oldInk:'#8a2c1a',oldInk2:'#a8452f',oldLine:'122,38,22',nowInk:'#07687a',nowLine:'7,104,122',
+  wInk:'#563a8a',wInk2:'#7a5fa8',wLine:'86,58,138',wFill:'142,116,190'},
  night:{id:'night',ink:'#eef3fa',ink2:'#c6d6ea',ink3:'#9db6d2',paper:'#050912',halo:'rgba(5,9,18,.9)',haloSel:'rgba(74,54,20,.94)',sel:'#e8b86d',
   sea:['#14395c','#0f2f4e','#0a2238','#050f1d'],atmo:'rgba(70,130,200,.30)',atmo0:'rgba(70,130,200,0)',
   land:'#27303c',coastH1:'rgba(90,140,190,.12)',coastH2:'rgba(110,165,215,.42)',coast:'rgba(125,175,220,.72)',
@@ -52,7 +53,8 @@ const THEMES={
   polyA:.68,nowA:.5,seaLabel:'#8fb8e0',seaHalo:'rgba(4,10,22,.92)',seaSub:'rgba(143,184,224,.85)',landLabel:'rgba(204,218,238,.82)',landSub:'rgba(170,190,216,.85)',
   mtn:'#dccfae',ghost:'rgba(180,200,226,.62)',route:'rgba(4,8,16,.9)',routeHalo:'rgba(4,8,16,.92)',pulse:'240,224,190',star:'200,220,255',shk:.7,
   fx1:'rgba(232,184,109,.20)',fx2:'rgba(90,160,225,.22)',fxLine:'160,200,255',
-  oldInk:'#ffd08a',oldInk2:'#eab774',oldLine:'255,205,140',nowInk:'#7ee6ee',nowLine:'126,230,238'}
+  oldInk:'#ffd08a',oldInk2:'#eab774',oldLine:'255,205,140',nowInk:'#7ee6ee',nowLine:'126,230,238',
+  wInk:'#dccbff',wInk2:'#b9a2ea',wLine:'200,176,246',wFill:'150,120,210'}
 };
 THEMES.day.c1=P1;THEMES.day.c2=P2;THEMES.day.c3=P16;THEMES.night.c1='#e8b86d';THEMES.night.c2='#d9a27a';THEMES.night.c3='#5b9bd5';
 let TH=THEMES.day;
@@ -71,10 +73,11 @@ const fitS=span=>D/(span*DEG);
 const wrapLon=l=>((l+540)%360)-180;
 
 /* ───────── 상태 ───────── */
-let mode='old', showGeo=true, sceneI=0, scene=null, overlayA=1;
+let mode='old', showGeo=true, showWorld=true, sceneI=0, scene=null, overlayA=1;
 let layers=[], sel=null, dirty=true, lastCoarse=false, lastInter=0, anim=null;
 const vel={lon:0,lat:0,on:false};
 const placed=[], hits=[];
+let wlayers=[];   // 성경 밖 세계의 옛 나라 (시대에 맞는 것만, 서서히 나타남)
 let set110=null,set50=null, modernLabels=[];
 
 /* ───────── 지형 데이터 ───────── */
@@ -134,6 +137,35 @@ function setScenePolys(s){
   const want=new Map(s.pol.map(p=>[p.id+'|'+p._sig,p]));
   layers.forEach(l=>{l.t=want.has(l.key)?1:0;});
   want.forEach((p,key)=>{const ex=layers.find(l=>l.key===key);if(ex){ex.p=p;ex.t=1;}else layers.push({key,p,a:0,t:1});});
+}
+
+/* 성경 밖 세계의 옛 나라: 지금 장면의 연도에 있던 것만 골라 켠다 */
+function prepWorld(){
+  if(typeof WORLD==='undefined'||WORLD._ok) return; WORLD._ok=true;
+  WORLD.forEach(w=>{
+    const rs=w.rings.map(fixRing); w._r=rs; w._area=rs.reduce((a,r)=>a+r.area,0);
+    const big=rs.reduce((a,b)=>b.area>a.area?b:a); w._lab=w.lab||big.c; w._rad=big.rad;
+  });
+}
+function setWorldLayers(){
+  if(typeof WORLD==='undefined') return; prepWorld();
+  const want=new Map();
+  WORLD.forEach(w=>{if(Ys>=w.y[0]&&Ys<=w.y[1]) want.set(w.id,w);});
+  // 성경 쪽 나라가 이미 덮고 있는 자리는 이름을 숨겨 겹쳐 읽히지 않게 함
+  const bib=scene?scene.pol:[];
+  want.forEach(w=>{w._hid=bib.some(p=>!p.dash&&(p.alpha==null||p.alpha>=.6)&&p._r.some(r=>d3.geoContains(r.feat,w._lab)));});
+  wlayers.forEach(l=>{l.t=want.has(l.w.id)?1:0;});
+  want.forEach((w,id)=>{const ex=wlayers.find(l=>l.w.id===id);if(ex){ex.w=w;ex.t=1;}else wlayers.push({w,a:0,t:1});});
+}
+let wPat=null;
+function worldPat(){
+  if(wPat&&wPat.id===TH.id&&wPat.dpr===DPR) return wPat;
+  const S=Math.round(8*DPR), mk2=(draw)=>{const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');g.scale(DPR,DPR);draw(g);const p=cl.createPattern(c,'repeat');p.setTransform(new DOMMatrix().scale(1/DPR));return p;};
+  const col='rgba('+TH.wLine+',';
+  wPat={id:TH.id,dpr:DPR,
+    hatch:mk2(g=>{g.strokeStyle=col+(TH.id==='night'?.55:.5)+')';g.lineWidth=1.1;g.lineCap='square';g.beginPath();g.moveTo(-1,9);g.lineTo(9,-1);g.moveTo(-1,1);g.lineTo(1,-1);g.moveTo(7,9);g.lineTo(9,7);g.stroke();}),
+    dots:mk2(g=>{g.fillStyle=col+(TH.id==='night'?.6:.55)+')';[[2,2],[6,6]].forEach(([x,y])=>{g.beginPath();g.arc(x,y,1.05,0,TAU);g.fill();});})};
+  return wPat;
 }
 
 /* ───────── 크기 ───────── */
@@ -532,6 +564,22 @@ function drawPolities(){
   const ls=layers.slice().sort((a,b)=>b.p._area-a.p._area);
   const items=[];
   const focus=sel&&sel.type==='polity'?sel.p:null;      // 하나를 고르면 나머지는 흐리게 → 그 영토가 또렷하게
+  // 0) 성경 밖 세계의 옛 나라: 보라색 빗금(나라) · 점무늬(문화권·부족 지역). 성경 나라 아래에 깔림
+  if(showWorld&&wlayers.length){
+    const pat=worldPat(), wsel=sel&&sel.type==='world'?sel.w:null;
+    wlayers.slice().sort((a,b)=>b.w._area-a.w._area).forEach(l=>{
+      if(l.a<=.01) return; const w=l.w;
+      const rs=w._r.filter(r=>d3.geoDistance(c0,r.c)-r.rad<vr); if(!rs.length) return;
+      const p2=new Path2D(), g=d3.geoPath(proj,p2); rs.forEach(r=>g(r.feat));
+      const dimW=focus?.45:1, isS=wsel===w, a=l.a*dimW;
+      cl.fillStyle='rgba('+TH.wFill+','+((w.z?.17:.3)*a*(night?1.1:1)+(isS?.14:0))+')'; cl.fill(p2);
+      cl.globalAlpha=Math.min(1,a*(isS?1:.9)); cl.fillStyle=w.z?pat.dots:pat.hatch; cl.fill(p2); cl.globalAlpha=1;
+      cl.lineJoin='round';
+      if(w.z){cl.setLineDash([2,4]);cl.lineWidth=1.2;cl.strokeStyle='rgba('+TH.wLine+','+(.6*a)+')';cl.stroke(p2);cl.setLineDash([]);}
+      else{cl.lineWidth=3.4;cl.strokeStyle=rgba(TH.paper,(night?.22:.4)*a);cl.stroke(p2);cl.lineWidth=1.3;cl.strokeStyle='rgba('+TH.wLine+','+(.85*a)+')';cl.stroke(p2);}
+      if(isS){cl.lineWidth=2.4;cl.strokeStyle='rgba('+TH.wLine+',1)';cl.stroke(p2);}
+    });
+  }
   // 1) 면 채우기 (나라끼리 겹치지 않게 정리된 영역이라 색이 섞이지 않는다)
   ls.forEach(l=>{
     const p=l.p; if(l.a<=0.01) return;
@@ -587,6 +635,7 @@ function put(x,y,lines,o){
     const rx=an==='c'?x+ox-w/2:an==='l'?x+ox:x+ox-w, ry=y+oy-h/2;
     const r={x:rx-3,y:ry-1,w:w+6,h:h+2};
     if(!o.force&&!free(r)) continue;
+    if(o.edge&&!o.force&&(r.x<areaL+2||r.x+r.w>areaR-2)) continue;
     placed.push(r);
     ct.save(); ct.globalAlpha=o.alpha==null?1:o.alpha; ct.textBaseline='middle'; ct.textAlign='left'; ct.lineJoin='round';
     let yy=ry;
@@ -675,6 +724,34 @@ function drawTop(now){
     }
   });
 
+  // 성경 밖 세계의 나라 이름(보라색 기울임) · 옛 도시(◇)
+  if(mode!=='now'&&showWorld&&wlayers.length){
+    const wsel=sel&&sel.type==='world'?sel.w:null, bothM=mode==='both';
+    wlayers.forEach(l=>{
+      const w=l.w; if(l.t!==1||l.a<.45||w._hid) return;
+      const isS=wsel===w;
+      if(!vis(w._lab[0],w._lab[1])) return;
+      const q=PX(w._lab[0],w._lab[1]); if(!inArea(q[0],q[1])) return;
+      const rpx=w._rad*view.s, rk=w.rank||2, th=rk===1?20:rk===2?24:18;
+      if(rpx<th&&!isS) return;
+      const fs=rk===1?clamp(rpx*.13,12,19):rk===2?clamp(rpx*.15,11,15):clamp(rpx*.2,10.5,12.5);
+      const lines=[{t:w.n,f:'italic '+(w.z?'600 ':'800 ')+fs.toFixed(1)+'px '+FF,c:TH.wInk,hh:fs+3}];
+      if(w.s&&fs>=11.2&&rpx>fs*3) lines.push({t:w.s,f:'italic 500 '+Math.max(9.5,fs*.72).toFixed(1)+'px '+FF,c:TH.wInk2,hh:Math.max(9.5,fs*.72)+3});
+      items.push({pr:isS?440:(rk===1?60:rk===2?46:34)-(bothM&&rk>1?10:0),run:()=>put(q[0],q[1],lines,{alpha:oa*l.a,force:isS,edge:true,cands:[[0,0,'c'],[-22,0,'c'],[22,0,'c'],[0,-16,'c'],[0,16,'c']]})});
+    });
+    if(typeof WCITIES!=='undefined'&&k>=1.2) WCITIES.forEach(c=>{
+      if(Ys<c[3]||Ys>c[4]) return; if(c[5]>=2&&k<2.2) return;
+      if(!vis(c[1],c[2])) return; const q=PX(c[1],c[2]); if(!inArea(q[0],q[1])) return;
+      const isS=sel&&sel.type==='wcity'&&sel.c===c;
+      items.push({pr:isS?480:(c[5]===1?54:40)-(bothM?10:0),run:()=>{
+        const r=put(q[0],q[1],[{t:c[0],f:'italic 600 '+(c[5]===1?12:11)+'px '+FF,c:TH.wInk}],{alpha:oa,force:isS,cands:[[8,0,'l'],[-8,0,'r'],[0,-12,'c'],[0,13,'c']]});
+        if(!r) return;
+        ct.save();ct.globalAlpha=oa;ct.beginPath();const d=3.6;ct.moveTo(q[0],q[1]-d*1.25);ct.lineTo(q[0]+d*1.25,q[1]);ct.lineTo(q[0],q[1]+d*1.25);ct.lineTo(q[0]-d*1.25,q[1]);ct.closePath();
+        ct.fillStyle=isS?TH.sel:TH.wInk;ct.fill();ct.lineWidth=1.5;ct.strokeStyle=TH.paper;ct.stroke();ct.restore();
+        hits.push({x:q[0],y:q[1],r:16,wc:c});
+      }});
+    });
+  }
   // 나라 이름
   if(mode!=='now'){
     layers.forEach(l=>{
@@ -911,7 +988,8 @@ function frame(now){
   }
   let fading=false;
   layers.forEach(l=>{const t=l.t;if(l.a!==t){l.a=t>l.a?Math.min(t,l.a+dt/430):Math.max(t,l.a-dt/430);fading=true;}});
-  if(fading){layers=layers.filter(l=>!(l.t===0&&l.a<=0));d=true;}
+  wlayers.forEach(l=>{const t=l.t;if(l.a!==t){l.a=t>l.a?Math.min(t,l.a+dt/430):Math.max(t,l.a-dt/430);fading=true;}});
+  if(fading){layers=layers.filter(l=>!(l.t===0&&l.a<=0));wlayers=wlayers.filter(l=>!(l.t===0&&l.a<=0));d=true;}
   if(overlayA<1){overlayA=Math.min(1,overlayA+dt/450);d=true;}
   if(lastCoarse&&now-lastInter>=220){d=true;}
   if(d){dirty=false;drawBase(now);drawTop(now);lastTopT=now;}
@@ -968,7 +1046,7 @@ function tap(x,y){
   // 도시
   let best=null,bd=1e9;
   hits.forEach(h=>{const d=Math.hypot(h.x-x,h.y-y);if(d<h.r&&d<bd){bd=d;best=h;}});
-  if(best){if(best.mod){showModern(best.mod);return;}selectCity(best.city);return;}
+  if(best){if(best.mod){showModern(best.mod);return;}if(best.wc){selectWCity(best.wc);return;}selectCity(best.city);return;}
   applyView();
   const ll=proj.invert([x,y]);
   if(ll){
@@ -979,6 +1057,10 @@ function tap(x,y){
     if(mode!=='now'){
       const cand=layers.filter(l=>l.t===1&&l.a>.5&&l.p._r.some(r=>d3.geoContains(r.feat,ll)));
       if(cand.length){cand.sort((a,b)=>a.p._area-b.p._area);selectPolity(cand[0].p);return;}
+      if(showWorld){
+        const wc=wlayers.filter(l=>l.t===1&&l.a>.5&&l.w._r.some(r=>d3.geoContains(r.feat,ll)));
+        if(wc.length){wc.sort((a,b)=>(a.w.z?1:0)-(b.w.z?1:0)||a.w._area-b.w._area);selectWorld(wc[0].w);return;}
+      }
     }
     if(mode!=='old'){
       const set=set50||set110;
@@ -1020,6 +1102,15 @@ function descOf(p){
 function selectPolity(p){
   sel={type:'polity',p};
   showCard({title:p.name,sub:p.sub||'',ref:p.ref||'',desc:descOf(p),col:accent(p.col)});dirty=true;
+}
+function selectWorld(w){
+  sel={type:'world',w};
+  const y=w.y[0]<=-9000&&w.y[1]>=9000?'오래전부터 지금까지':rangeText(w.y[0],w.y[1]);
+  showCard({title:w.n,sub:(w.s?w.s+' · ':'')+y,ref:'성경 밖 세계',desc:w.d+'\n\n경계는 학계의 일반적인 설명을 바탕으로 어림잡아 그린 것입니다.',col:accent(TH.id==='night'?'#c8b0f6':'#563a8a')});dirty=true;
+}
+function selectWCity(c){
+  sel={type:'wcity',c};
+  showCard({title:c[0],sub:rangeText(c[3],c[4]),ref:'성경 밖 세계',desc:c[6],col:accent(TH.id==='night'?'#c8b0f6':'#563a8a')});dirty=true;
 }
 function selectCity(c){
   sel={type:'city',key:c.key};
@@ -1159,7 +1250,7 @@ function updateLand(){
 /* ───────── 장면 전환·UI ───────── */
 function setScene(i,fly){
   i=clamp(i,0,SCENES.length-1);sceneI=i;scene=SCENES[i];prepScene(scene);Ys=scene._y;updateLand();
-  setScenePolys(scene);overlayA=0;
+  setScenePolys(scene);setWorldLayers();overlayA=0;
   sel=null;$('#card').classList.remove('show');
   $('#yb').textContent=scene.yb;$('#ys').textContent=scene.ys||'';$('#yn').textContent=String(i+1).padStart(2,'0')+' / '+SCENES.length;
   $('#era').textContent=ERA_NAME[scene.era]||'';$('#korea').textContent=scene.korea?'🇰🇷 '+scene.korea.replace(/^한반도:\s*/,'한반도: '):'';
@@ -1194,6 +1285,7 @@ function buildUI(){
   let globeOn=false;
   $('#tGlobe').onclick=()=>{globeOn=!globeOn;$('#tGlobe').textContent=globeOn?'장면으로':'지구 전체';
     if(globeOn)flyTo(view.lon,view.lat,150,1500);else flyTo(scene.view[0],scene.view[1],scene.view[2],1500);};
+  $('#tWorld').onclick=()=>{showWorld=!showWorld;$('#tWorld').textContent=showWorld?'세계 ✓':'세계';$('#tWorld').classList.toggle('on',showWorld);updateKey();dirty=true;};
   $('#tGeo').onclick=()=>{showGeo=!showGeo;$('#tGeo').textContent=showGeo?'지리 ✓':'지리';$('#tGeo').classList.toggle('on',showGeo);dirty=true;};
   $('#tRelief').onclick=()=>{showRelief=!showRelief;$('#tRelief').textContent=showRelief?'고저 ✓':'고저';$('#tRelief').classList.toggle('on',showRelief);$('#legend').classList.toggle('show',showRelief);dirty=true;};
   document.querySelectorAll('#themeSw button').forEach(b=>b.onclick=()=>{if(TH.id===b.dataset.t)return;setTheme(b.dataset.t);toast(b.dataset.t==='night'?'야간모드를 켰습니다 (어두운 화면)':'주간모드를 켰습니다 (밝은 화면)');});
@@ -1221,8 +1313,8 @@ function setTheme(id){
 let toastT=0;
 function updateKey(){
   const k=$('#key'); if(!k) return;
-  const o='<span class="kc old"><b>옛 나라</b></span>', n='<span class="kc now"><i>지금 나라</i><u>★ 수도<br>○ 제2도시</u></span>';
-  k.innerHTML=mode==='old'?o:mode==='now'?n:o+n;
+  const o='<span class="kc old"><b>옛 나라</b></span>', w=showWorld?'<span class="kc wld"><em>세계 각지</em>'+(mode==='old'?'<u>빗금 = 나라<br>점 = 문화권</u>':'')+'</span>':'', n='<span class="kc now"><i>지금 나라</i><u>★ 수도<br>○ 제2도시</u></span>';
+  k.innerHTML=mode==='old'?o+w:mode==='now'?n:o+w+n;
 }
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2600);}
 

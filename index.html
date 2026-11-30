@@ -257,10 +257,16 @@ svg.ins{border-radius:8px;border-color:var(--hair)}
 #key .kc b{color:#8a2c1a;font-weight:800}
 #key .kc i{color:#07687a;font-style:italic;font-weight:700}
 #key .kc u{text-decoration:none;color:#07687a;font-size:10px;font-weight:600;line-height:1.35}
+#key .kc em{color:#563a8a;font-style:italic;font-weight:700}
+#key .kc.wld{background:repeating-linear-gradient(135deg,#f6edeb 0 5px,#e9e0f2 5px 6px)}
+#key .kc.wld u{color:#563a8a}
 body.night #key .kc{background:#050912}
 body.night #key .kc b{color:#ffd08a}
 body.night #key .kc i,body.night #key .kc u{color:#7ee6ee}
-@media (max-height:720px){#key .kc u{display:none}}
+body.night #key .kc em,body.night #key .kc.wld u{color:#dccbff}
+body.night #key .kc.wld{background:repeating-linear-gradient(135deg,#050912 0 5px,#1b1736 5px 6px)}
+@media (max-height:900px){#tools{gap:5px}.tool{padding:5px 10px}#key{padding:5px 6px 6px;gap:4px}#key .kc{padding:2px 6px}}
+@media (max-height:720px){#key .kc u{display:none}.tool{padding:4px 9px}}
 </style>
 </head>
 <body>
@@ -288,6 +294,7 @@ body.night #key .kc i,body.night #key .kc u{color:#7ee6ee}
   <button class="tool" id="tKorea">한반도로</button>
   <button class="tool" id="tGlobe">지구 전체</button>
   <button class="tool on" id="tSound" aria-label="효과음 켜고 끄기">소리 ✓</button>
+  <button class="tool on" id="tWorld">세계 ✓</button>
   <button class="tool on" id="tGeo">지리 ✓</button>
   <button class="tool on" id="tRelief">고저 ✓</button>
   <div class="tool show" id="legend"><b>높낮이</b><div id="lgBar"></div><div class="lgs"><span>낮음</span><span>높음</span></div><div class="lgn"><i id="lgNeg"></i>해수면 아래</div></div>
@@ -328,12 +335,14 @@ body.night #key .kc i,body.night #key .kc u{color:#7ee6ee}
   <li>나라·지파·도시를 누르면 설명이 나오고, 사건·경로 버튼을 누르면 그 장소로 날아갑니다.</li>
   <li>“겹쳐 보기”는 옛 나라 위에 지금의 국경을 함께 보여 줍니다.</li>
   <li><b>옛 나라는 굵은 갈색 글씨와 갈색 경계선, 지금 나라는 기울인 청록 글씨와 청록 점선 경계</b>로 구분합니다(야간모드에서는 갈색이 황금빛, 청록이 하늘빛으로 바뀝니다). 옛 나라 영토를 누르면 나머지는 흐려져서 그 땅의 범위가 또렷하게 보입니다.</li>
+  <li><b>성경 밖 세계</b>: 같은 시대에 중국·한반도·일본·인도·유럽·아프리카·아메리카 등 다른 곳에 있던 나라와 문화를 <b>보라색 기울임 글씨</b>로 표시합니다. <b>빗금 영역은 나라(왕조·제국)</b>, <b>점무늬 영역은 문화권·부족 지역</b>이고, ◇는 그 시대의 이름난 도시·유적입니다. 오른쪽 “세계” 버튼으로 켜고 끕니다. 영역을 누르면 설명이 나옵니다.</li>
   <li>“지금 나라”와 “겹쳐 보기”에서는 지금의 나라 이름과 함께 <b>★ 수도</b>, <b>○ 제2도시</b>를 보여 줍니다. 확대할수록 작은 나라와 도시가 하나씩 나타나고, 나라를 누르면 카드에서 수도와 제2도시를 볼 수 있습니다.</li>
   <li>위쪽 “☀ 주간모드 | ☾ 야간모드” 스위치로 화면 밝기를 바꾸고, “고저”로 산과 낮은 땅의 높낮이를 켜고 끕니다. 글자 아래에 깔리도록 은은하게만 칠했습니다.</li>
   <li>시대가 바뀔 때 화면이 찢어지는 글리치와 함께 짧은 효과음이 납니다. “소리” 버튼으로 끌 수 있고, 처음 한 번 화면을 터치한 뒤부터 들립니다.</li>
   <li>지명(벧엘, 두로 …)을 누르면 시대별 이름의 변천과 있었던 일이 나옵니다. 줄을 누르면 그 시대로 이동합니다.</li></ul>
   <b>꼭 알아 두세요</b>
   <ul><li>옛 나라의 경계는 학자들의 지도를 참고해 단순하게 그린 <b>근사치</b>입니다. 정확한 국경선이 아닙니다.</li>
+  <li>성경 밖 세계의 나라 이름·연대·경계는 일반적인 역사 개설서의 설명을 바탕으로 어림잡은 것이며, 하나하나 대조하지는 못했습니다. 작은 부족 지역은 대략의 위치만 뜻합니다. 연대가 학설에 따라 다른 나라(하·상, 고조선, 삼한 등)는 전승이나 통설을 따랐습니다.</li>
   <li>나라끼리 겹치던 땅은 더 작고 구체적인 나라(지파·속국 등)가 우선하도록 잘라 정리했고, 점선으로 그린 “영향권”만 다른 나라 위에 겹쳐 보입니다.</li>
   <li>지금의 나라 이름·수도·제2도시의 한글 표기는 외래어 표기 관행에 따라 적었으나 하나하나 대조하지는 못했습니다. “제2도시”는 수도를 뺀 가장 큰 도시(수도 다음으로 흔히 꼽는 도시)이며, 기준에 따라 달라질 수 있습니다. 영유권이 다투어지는 지역(대만, 팔레스타인, 코소보, 서사하라 등)은 현실의 통치 상황을 따라 표기했을 뿐 국제 정치적 입장을 뜻하지 않습니다.</li>
   <li>연대는 출애굽을 BC 1446년으로 보는 보수적 연대를 따랐고, 학설에 따라 달라질 수 있습니다.</li>
@@ -352,6 +361,7 @@ body.night #key .kc i,body.night #key .kc u{color:#7ee6ee}
 <script src="data-scenes.js"></script>
 <script src="data-clean.js"></script>
 <script src="data-modern.js"></script>
+<script src="data-world.js"></script>
 <script src="data-places1.js"></script>
 <script src="data-places2.js"></script>
 <script src="data-places3.js"></script>
