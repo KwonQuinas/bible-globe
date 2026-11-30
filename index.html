@@ -250,6 +250,17 @@ svg.ins{border-radius:8px;border-color:var(--hair)}
   #card{margin:0;left:14px;right:auto;width:440px;bottom:16px}
   #tools{right:404px}
 }
+
+/* 옛 나라 ↔ 지금 나라 글씨 구분 안내 (오른쪽 버튼 열) */
+#key{padding:6px 7px 7px;display:flex;flex-direction:column;gap:5px;align-items:stretch;text-align:center;line-height:1.3}
+#key .kc{display:flex;flex-direction:column;align-items:center;padding:3px 6px;border-radius:7px;background:#f6edeb;font-size:12.5px;white-space:nowrap}
+#key .kc b{color:#8a2c1a;font-weight:800}
+#key .kc i{color:#07687a;font-style:italic;font-weight:700}
+#key .kc u{text-decoration:none;color:#07687a;font-size:10px;font-weight:600;line-height:1.35}
+body.night #key .kc{background:#050912}
+body.night #key .kc b{color:#ffd08a}
+body.night #key .kc i,body.night #key .kc u{color:#7ee6ee}
+@media (max-height:720px){#key .kc u{display:none}}
 </style>
 </head>
 <body>
@@ -280,6 +291,7 @@ svg.ins{border-radius:8px;border-color:var(--hair)}
   <button class="tool on" id="tGeo">지리 ✓</button>
   <button class="tool on" id="tRelief">고저 ✓</button>
   <div class="tool show" id="legend"><b>높낮이</b><div id="lgBar"></div><div class="lgs"><span>낮음</span><span>높음</span></div><div class="lgn"><i id="lgNeg"></i>해수면 아래</div></div>
+  <div class="tool" id="key"></div>
 </div>
 
 <div id="card">
@@ -315,6 +327,7 @@ svg.ins{border-radius:8px;border-color:var(--hair)}
   <li>아래 슬라이더나 시대 버튼으로 창세기부터 요한계시록까지 시대를 옮겨 갑니다.</li>
   <li>나라·지파·도시를 누르면 설명이 나오고, 사건·경로 버튼을 누르면 그 장소로 날아갑니다.</li>
   <li>“겹쳐 보기”는 옛 나라 위에 지금의 국경을 함께 보여 줍니다.</li>
+  <li><b>옛 나라는 굵은 갈색 글씨와 갈색 경계선, 지금 나라는 기울인 청록 글씨와 청록 점선 경계</b>로 구분합니다(야간모드에서는 갈색이 황금빛, 청록이 하늘빛으로 바뀝니다). 옛 나라 영토를 누르면 나머지는 흐려져서 그 땅의 범위가 또렷하게 보입니다.</li>
   <li>“지금 나라”와 “겹쳐 보기”에서는 지금의 나라 이름과 함께 <b>★ 수도</b>, <b>○ 제2도시</b>를 보여 줍니다. 확대할수록 작은 나라와 도시가 하나씩 나타나고, 나라를 누르면 카드에서 수도와 제2도시를 볼 수 있습니다.</li>
   <li>위쪽 “☀ 주간모드 | ☾ 야간모드” 스위치로 화면 밝기를 바꾸고, “고저”로 산과 낮은 땅의 높낮이를 켜고 끕니다. 글자 아래에 깔리도록 은은하게만 칠했습니다.</li>
   <li>시대가 바뀔 때 화면이 찢어지는 글리치와 함께 짧은 효과음이 납니다. “소리” 버튼으로 끌 수 있고, 처음 한 번 화면을 터치한 뒤부터 들립니다.</li>
