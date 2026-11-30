@@ -231,6 +231,16 @@ svg.ins{border-radius:8px;border-color:var(--hair)}
 #aboutBox{border-radius:14px;border-color:var(--hair);background:linear-gradient(155deg,rgba(var(--mid),1),rgba(var(--deep),1))}
 #aboutBox button{border-radius:9px}
 
+/* 주간·야간 스위치(글씨 병기), 헤더 정리 */
+#brand{flex:1 1 auto;min-width:0}
+#brand span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#brand span i{font-style:normal}
+#hbtn{flex:0 0 auto;align-items:center}
+#themeSw{pointer-events:auto;display:flex;padding:2px;border-radius:11px;background:var(--glass);border:1px solid var(--hair);box-shadow:var(--hi);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#themeSw button{height:30px;padding:0 10px;border-radius:9px;font-size:11.5px;color:var(--sky3);white-space:nowrap;letter-spacing:.2px}
+#themeSw button.on{background:var(--peach);color:var(--navy);font-weight:700;box-shadow:0 0 12px rgba(var(--acc),.4)}
+@media (max-width:440px){#brand span i{display:none}}
+
 @media (min-width:900px){
   #sheet{left:auto;right:0;top:0;bottom:0;max-width:none;width:390px;max-height:none;border-radius:0;border:0;border-left:1px solid var(--line);margin:0;padding-top:14px}
   #modes{left:calc((100% - 390px)/2)}
@@ -249,8 +259,8 @@ svg.ins{border-radius:8px;border-color:var(--hair)}
 </div>
 
 <header id="hd">
-  <div id="brand"><b>성경 역사 지구본</b><span>창세기부터 요한계시록까지 · 나라와 영토의 변화</span></div>
-  <div id="hbtn"><button class="rb" id="btnTheme" aria-label="야간모드 전환">☾</button><button class="rb" id="btnInfo" aria-label="안내">ⓘ</button></div>
+  <div id="brand"><b>성경 역사 지구본</b><span>창세기부터 요한계시록까지<i> · 나라와 영토의 변화</i></span></div>
+  <div id="hbtn"><div id="themeSw" role="group" aria-label="화면 모드"><button data-t="day" aria-label="주간모드">☀ 주간</button><button data-t="night" aria-label="야간모드">☾ 야간</button></div><button class="rb" id="btnInfo" aria-label="안내">ⓘ</button></div>
 </header>
 <div id="modes"><button data-m="old" class="on">옛 나라</button><button data-m="both">겹쳐 보기</button><button data-m="now">지금 나라</button></div>
 
@@ -264,6 +274,7 @@ svg.ins{border-radius:8px;border-color:var(--hair)}
   <button class="tool" id="tHoly">성지로</button>
   <button class="tool" id="tKorea">한반도로</button>
   <button class="tool" id="tGlobe">지구 전체</button>
+  <button class="tool on" id="tSound" aria-label="효과음 켜고 끄기">소리 ✓</button>
   <button class="tool on" id="tGeo">지리 ✓</button>
   <button class="tool on" id="tRelief">고저 ✓</button>
   <div class="tool show" id="legend"><b>높낮이</b><div id="lgBar"></div><div class="lgs"><span>낮음</span><span>높음</span></div><div class="lgn"><i id="lgNeg"></i>해수면 아래</div></div>
@@ -302,7 +313,8 @@ svg.ins{border-radius:8px;border-color:var(--hair)}
   <li>아래 슬라이더나 시대 버튼으로 창세기부터 요한계시록까지 시대를 옮겨 갑니다.</li>
   <li>나라·지파·도시를 누르면 설명이 나오고, 사건·경로 버튼을 누르면 그 장소로 날아갑니다.</li>
   <li>“겹쳐 보기”는 옛 나라 위에 지금의 국경을 함께 보여 줍니다.</li>
-  <li>☾ 버튼으로 야간모드를, “고저”로 산과 낮은 땅의 높낮이를 켜고 끕니다. 글자 아래에 깔리도록 은은하게만 칠했습니다.</li>
+  <li>위쪽 “☀ 주간 | ☾ 야간” 스위치로 화면 밝기를 바꾸고, “고저”로 산과 낮은 땅의 높낮이를 켜고 끕니다. 글자 아래에 깔리도록 은은하게만 칠했습니다.</li>
+  <li>시대가 바뀔 때 화면이 찢어지는 글리치와 함께 짧은 효과음이 납니다. “소리” 버튼으로 끌 수 있고, 처음 한 번 화면을 터치한 뒤부터 들립니다.</li>
   <li>지명(벧엘, 두로 …)을 누르면 시대별 이름의 변천과 있었던 일이 나옵니다. 줄을 누르면 그 시대로 이동합니다.</li></ul>
   <b>꼭 알아 두세요</b>
   <ul><li>옛 나라의 경계는 학자들의 지도를 참고해 단순하게 그린 <b>근사치</b>입니다. 정확한 국경선이 아닙니다.</li>
