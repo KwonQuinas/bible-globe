@@ -1156,7 +1156,6 @@ function setTheme(id){
   TH=THEMES[id]||THEMES.day;document.body.classList.toggle('night',TH.id==='night');
   document.querySelectorAll('#themeSw button').forEach(b=>{const on=b.dataset.t===TH.id;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
   recolorVeg();if(RL.ok)buildLUT();drawStars();dirty=true;
-  try{localStorage.setItem('bible-globe-theme',TH.id);}catch(_){}
 }
 let toastT=0;
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2600);}
@@ -1166,8 +1165,8 @@ async function load(u){const r=await fetch(u);return r.json();}
 async function start(){
   buildUI();
   const q=new URLSearchParams(location.search);
-  let th0=q.get('theme');try{if(!th0)th0=localStorage.getItem('bible-globe-theme');}catch(_){}
-  setTheme(th0==='night'?'night':'day');   // 처음부터 스위치에 현재 모드를 표시
+  try{localStorage.removeItem('bible-globe-theme');}catch(_){}   // 예전에 기억해 둔 야간모드 설정은 지움
+  setTheme(q.get('theme')==='night'?'night':'day');   // 열면 항상 주간모드부터 (주소 끝에 ?theme=night를 붙인 경우만 예외)
   resize();
   if(q.get('relief')==='0'){showRelief=false;$('#tRelief').textContent='고저';$('#tRelief').classList.remove('on');$('#legend').classList.remove('show');}
   loadRelief();
