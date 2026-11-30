@@ -562,7 +562,18 @@ function toHex(rgb){const m=rgb.match(/\d+/g).map(Number);return '#'+m.map(v=>v.
 const wcache=new Map();
 function tw(font,text){const k=font+'|'+text;let v=wcache.get(k);if(v==null){ct.font=font;v=ct.measureText(text).width;wcache.set(k,v);}return v;}
 const free=r=>{for(const q of placed){if(r.x<q.x+q.w&&r.x+r.w>q.x&&r.y<q.y+q.h&&r.y+r.h>q.y)return false;}return true;};
-const inArea=(x,y)=>x>areaL+4&&x<areaR-4&&y>areaT-24&&y<areaB+10&&!(x<210&&y<196)&&!(x>areaR-82&&y<252);
+const inArea=(x,y)=>x>areaL+4&&x<areaR-4&&y>areaT-24&&y<areaB+10;
+// 화면 위에 떠 있는 버튼·카드 자리는 글자가 앉지 못하게 막음 (글자가 가려지지 않도록)
+let blk=[],blkT=-1e9;
+function refreshBlk(now){
+  if(now-blkT<300) return; blkT=now;
+  const sr=stage.getBoundingClientRect(); blk=[];
+  ['#brand','#hbtn','#modes','#yearbox','#tools','#card.show','#toast.show'].forEach(s=>{
+    const e=document.querySelector(s); if(!e) return;
+    const r=e.getBoundingClientRect(); if(r.width<2||r.height<2) return;
+    blk.push({x:r.left-sr.left-6,y:r.top-sr.top-4,w:r.width+12,h:r.height+8});
+  });
+}
 function put(x,y,lines,o){
   let w=0,h=0;lines.forEach(l=>{l.w=tw(l.f,l.t);l.h=l.hh||15;w=Math.max(w,l.w);h+=l.h;});
   const cands=o.cands||[[0,0,'c']];
@@ -586,6 +597,11 @@ function put(x,y,lines,o){
 function evPos(ev){if(!ev||!ev.at)return null;if(typeof ev.at==='string'){const d=CITIES[ev.at];return d?[d[1],d[2]]:null;}return ev.at;}
 
 // 지명 표시: 종류에 따라 모양을 달리함 (산=삼각형, 폐허=빈 원, 고개·골짜기=마름모)
+function star(x,y,r){
+  ct.beginPath();
+  for(let i=0;i<10;i++){const rr=i%2?r*.46:r,t=-Math.PI/2+i*Math.PI/5;ct.lineTo(x+Math.cos(t)*rr,y+Math.sin(t)*rr);}
+  ct.closePath();ct.lineJoin='round';ct.fillStyle=TH.sel;ct.fill();ct.lineWidth=1.7;ct.strokeStyle=TH.ink;ct.stroke();
+}
 function dot(x,y,r,ty,isSel){
   ct.lineJoin='round';ct.beginPath();
   if(ty==='mtn'){ct.moveTo(x,y-r*1.5);ct.lineTo(x+r*1.35,y+r*.95);ct.lineTo(x-r*1.35,y+r*.95);ct.closePath();}
@@ -612,6 +628,7 @@ function drawTop(now){
   if(!scene||!set110) return;
   applyView();
   placed.length=0; hits.length=0;
+  refreshBlk(now); blk.forEach(b=>placed.push(b));
   const k=kOf(), c0=[view.lon,view.lat], oa=overlayA;
   const vis=(lon,lat)=>d3.geoDistance(c0,[lon,lat])<1.5;
   const PX=(lon,lat)=>proj([lon,lat]);
@@ -668,13 +685,44 @@ function drawTop(now){
       items.push({pr:sl?450:(p.id.startsWith('t_')?93:rk===1?100:rk===2?70:45),run:()=>put(q[0],q[1],lines,{alpha:oa*l.a,force:sl})});
     });
   }
-  // 지금 나라 이름
-  if(mode!=='old'){
-    modernLabels.forEach(m=>{
-      if(!vis(m.c[0],m.c[1]))return;const q=PX(m.c[0],m.c[1]);if(!inArea(q[0],q[1]))return;
-      const rpx=m.r*view.s;if(rpx<24)return;
-      const fs=clamp(rpx*.12,10,mode==='now'?17:12.5);
-      items.push({pr:mode==='now'?85:18,run:()=>put(q[0],q[1],[{t:m.ko,f:(mode==='now'?'700 ':'italic 500 ')+fs.toFixed(1)+'px '+FF,c:mode==='now'?TH.ink:TH.ink3}],{alpha:mode==='now'?1:.8})});
+  // 지금 나라 이름 · 수도(★) · 제2도시(○)
+  if(mode!=='old'&&typeof MODERN!=='undefined'){
+    const nowM=mode==='now', R0=view.s;
+    MODERN.forEach(m=>{
+      const spx=m.s*R0;
+      if(spx<4.5) return;
+      const lg=Math.log10(m.ar+1);
+      const nameOk=vis(m.lab[0],m.lab[1]);
+      const cs1=!!(m.cap&&m.cap.ko===m.ko);   // 도시국가: 나라 이름과 수도 이름이 같음 → ★를 이름 앞에 붙임
+      if(nameOk){
+        const q=PX(m.lab[0],m.lab[1]);
+        if(q&&inArea(q[0],q[1])){
+          const fs=clamp(spx*.16,nowM?10.5:10,nowM?18:12.5);
+          items.push({pr:(nowM?72:40)+lg,run:()=>{
+            const r=put(q[0],q[1],[{t:(cs1?'★ ':'')+m.ko,f:(nowM?'700 ':'italic 600 ')+fs.toFixed(1)+'px '+FF,c:nowM?TH.ink:TH.ink2}],{alpha:nowM?1:.9,cands:[[0,0,'c'],[0,-14,'c'],[0,14,'c'],[0,-27,'c'],[0,27,'c']]});
+            if(r&&window.__names)window.__names.add(m.id);
+          }});
+        }
+      }
+      [['cap',m.cap,16],['c2',m.c2,30]].forEach(([tag,cty,th])=>{
+        if(!cty||spx<th||(cs1&&tag==='cap')) return;
+        if(!vis(cty.c[0],cty.c[1])) return;
+        const q=PX(cty.c[0],cty.c[1]);
+        if(!q||!inArea(q[0],q[1])) return;
+        const isCap=tag==='cap';
+        items.push({pr:(isCap?(nowM?80:38):(nowM?52:32))+lg*.4,run:()=>{
+          // 같은 이름의 성경 도시가 바로 옆에 이미 있으면(로마·카이로 등) 이름은 다시 쓰지 않고 별만 얹음
+          const dup=hits.find(h=>h.city&&h.city.name===cty.ko&&Math.hypot(h.x-q[0],h.y-q[1])<24);
+          if(dup){if(isCap){ct.save();ct.globalAlpha=nowM?1:.92;star(dup.x,dup.y,5.2);ct.restore();}if(window.__names)window.__names.add(m.id+tag);return;}
+          const r=put(q[0],q[1],[{t:cty.ko,f:(isCap?'700 ':'600 ')+(isCap?11.5:10.5)+'px '+FF,c:TH.ink}],{alpha:nowM?1:.92,cands:[[8,0,'l'],[-8,0,'r'],[0,-12,'c'],[0,13,'c'],[8,-12,'l'],[-8,-12,'r'],[8,13,'l'],[-8,13,'r'],[0,-18,'c'],[0,19,'c']]});
+          if(!r) return;
+          ct.save();ct.globalAlpha=nowM?1:.92;
+          if(isCap) star(q[0],q[1],5.2); else {ct.beginPath();ct.arc(q[0],q[1],3,0,TAU);ct.fillStyle=TH.paper;ct.fill();ct.lineWidth=1.7;ct.strokeStyle=TH.ink;ct.stroke();}
+          ct.restore();
+          hits.push({x:q[0],y:q[1],r:16,mod:m});
+          if(window.__names)window.__names.add(m.id+tag);
+        }});
+      });
     });
   }
   // 지리 라벨
@@ -901,11 +949,21 @@ function up(e){
 stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
 stage.addEventListener('wheel',e=>{e.preventDefault();anim=null;view.s*=Math.exp(-e.deltaY*0.0016);clampView();dirty=true;markInter();},{passive:false});
 
+const MODERN_BY=new Map(typeof MODERN!=='undefined'?MODERN.map(m=>[m.id,m]):[]);
+function showModern(m){
+  sel={type:'modern'};
+  const parts=[];
+  if(m.cap) parts.push('수도 '+m.cap.ko);
+  if(m.c2) parts.push('제2도시 '+m.c2.ko);
+  let d=(parts.length?parts.join(' · ')+'. ':'')+'지금의 국경 기준입니다. 옛 나라와 비교하며 보세요.';
+  if(m.note) d+='\n'+m.note;
+  showCard({title:m.ko,sub:m.n,ref:'현재의 나라',desc:d,col:TH.c3});dirty=true;
+}
 function tap(x,y){
   // 도시
   let best=null,bd=1e9;
   hits.forEach(h=>{const d=Math.hypot(h.x-x,h.y-y);if(d<h.r&&d<bd){bd=d;best=h;}});
-  if(best){selectCity(best.city);return;}
+  if(best){if(best.mod){showModern(best.mod);return;}selectCity(best.city);return;}
   applyView();
   const ll=proj.invert([x,y]);
   if(ll){
@@ -917,9 +975,15 @@ function tap(x,y){
       const cand=layers.filter(l=>l.t===1&&l.a>.5&&l.p._r.some(r=>d3.geoContains(r.feat,ll)));
       if(cand.length){cand.sort((a,b)=>a.p._area-b.p._area);selectPolity(cand[0].p);return;}
     }
-    if(mode!=='old'&&set110){
-      const c=set110.find(it=>d3.geoContains(it.f,ll));
-      if(c){const ko=MODERN_KO[c.name];sel={type:'modern'};showCard({title:ko||c.name,sub:ko?c.name:'',ref:'현재의 나라',desc:'지금의 국경 기준입니다. 옛 나라와 비교하며 보세요.',col:TH.c3});dirty=true;return;}
+    if(mode!=='old'){
+      const set=set50||set110;
+      const c=set&&set.find(it=>d3.geoContains(it.f,ll));
+      if(c){
+        const key=c.f.id!=null&&c.f.id!==''?String(c.f.id):c.name;
+        const m=MODERN_BY.get(key);
+        if(m){showModern(m);return;}
+        const ko=MODERN_KO[c.name];sel={type:'modern'};showCard({title:ko||c.name,sub:ko?c.name:'',ref:'현재의 나라',desc:'지금의 국경 기준입니다. 옛 나라와 비교하며 보세요.',col:TH.c3});dirty=true;return;
+      }
     }
   }
   closeCard();
@@ -1164,7 +1228,6 @@ async function start(){
   loadRelief();
   const w110=await load('countries-110m.json');
   set110=buildSet(w110);
-  modernLabels=set110.map(it=>({c:it.c,r:it.r,ko:MODERN_KO[it.name]})).filter(m=>m.ko);
   const s0=clamp(parseInt(q.get('s')||'0',10)||0,0,SCENES.length-1);
   if(q.get('mode')&&['old','both','now'].includes(q.get('mode'))){mode=q.get('mode');document.querySelectorAll('#modes button').forEach(x=>x.classList.toggle('on',x.dataset.m===mode));}
   // 첫 화면: 지구 전체에서 장면으로 날아가기
@@ -1172,7 +1235,7 @@ async function start(){
   setScene(s0,q.get('static')?false:true);
   if(q.get('static')){const v=scene.view;view.lon=v[0];view.lat=v[1];view.s=fitS(+q.get('z')||v[2]);
     if(q.get('c')){const cc=q.get('c').split(',').map(Number);view.lon=cc[0];view.lat=cc[1];}}
-  if(q.get('debug'))window.__bg={audio:()=>({state:AC&&AC.state,soundOn}),renderGlitch:async()=>{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,oc=new C(1,53000,44100),m=oc.createGain();m.gain.value=1;m.connect(oc.destination);synthGlitch(oc,m,mkNoise(oc),.01,false);return Array.from((await oc.startRendering()).getChannelData(0));},selectCityKey,setScene,flyTo,selectEdit,setTheme,placeCard,GEOEDITS:typeof GEOEDITS!=='undefined'?GEOEDITS:null};
+  if(q.get('debug'))window.__bg={view,kOf,redraw:()=>{dirty=true;},audio:()=>({state:AC&&AC.state,soundOn}),renderGlitch:async()=>{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,oc=new C(1,53000,44100),m=oc.createGain();m.gain.value=1;m.connect(oc.destination);synthGlitch(oc,m,mkNoise(oc),.01,false);return Array.from((await oc.startRendering()).getChannelData(0));},selectCityKey,setScene,flyTo,selectEdit,setTheme,placeCard,GEOEDITS:typeof GEOEDITS!=='undefined'?GEOEDITS:null};
   requestAnimationFrame(frame);
   booted=true;
   $('#loading').classList.add('hide');
