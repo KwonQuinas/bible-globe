@@ -767,56 +767,48 @@ function audioUnlock(){   // 브라우저 규칙상 첫 터치·키 입력 뒤�
   if(!AC){
     const C=window.AudioContext||window.webkitAudioContext; if(!C) return;
     try{AC=new C();}catch(_){AC=null;return;}
-    sndMaster=AC.createGain(); sndMaster.gain.value=.7;
+    sndMaster=AC.createGain(); sndMaster.gain.value=1;
     const lim=AC.createDynamicsCompressor(); lim.threshold.value=-14; lim.ratio.value=8;
     sndMaster.connect(lim); lim.connect(AC.destination); sndNoise=mkNoise(AC);
   }
   if(AC.state!=='running'){try{AC.resume();}catch(_){}}
 }
 ['pointerdown','touchend','keydown'].forEach(ev=>window.addEventListener(ev,audioUnlock,{passive:true}));
+function glBus(ctx,out){   // 우주 공간 같은 은은한 울림(에코). 컨텍스트마다 한 번만 만든다
+  if(ctx._glBus) return ctx._glBus;
+  const bus=ctx.createGain(), dl=ctx.createDelay(.5), fb=ctx.createGain(), lp=ctx.createBiquadFilter(), wet=ctx.createGain();
+  dl.delayTime.value=.115; fb.gain.value=.36; lp.type='lowpass'; lp.frequency.value=2600; wet.gain.value=.4;
+  bus.connect(out); bus.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(out);
+  return (ctx._glBus=bus);
+}
 function synthGlitch(ctx,out,noise,t0,night){
-  // '지-지-지직': 끊겼다 이어지는 정전기 잡음 + 전기 웅웅거림 + 톡톡 튀는 지직 소리 (깨지는 소리가 아니라 신호가 흔들리는 소리)
-  const R=Math.random, F=night?.8:1;
-  // [시작, 길이, 세기] — 짧게 두 번 끊기고, 세 번째는 길게 늘어지며 사라진다 (화면의 찢김과 같은 박자)
-  const BURSTS=[[0,.085,1],[.115,.09,.85],[.25,.31,.8]];
-  BURSTS.forEach(([bs,bd,lv],bi)=>{
-    const ts=t0+bs, last=bi===BURSTS.length-1;
-    // 1) 정전기 잡음: 높은 소리에서 낮은 소리로 쓸어내림(스캔선), 2.5ms마다 세기를 무작위로 바꿔 '지직' 질감을 만든다
-    const src=ctx.createBufferSource(); src.buffer=noise; src.loop=true;
-    const hp=ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=700*F;
-    const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=.8;
-    bp.frequency.setValueAtTime((3600-bi*600)*F,ts); bp.frequency.exponentialRampToValueAtTime((1200-bi*200)*F,ts+bd);
-    const gate=ctx.createGain(); gate.gain.value=0;
-    for(let t=0;t<bd;t+=.0025){
-      const env=last?Math.pow(1-t/bd,1.3):1-(t/bd)*.2, drop=R()<(last?.22:.12);   // 가끔 뚝뚝 끊김
-      gate.gain.setValueAtTime(drop?0:lv*env*(.3+.7*Math.pow(R(),.7))*.95,ts+t);
-    }
-    gate.gain.setValueAtTime(0,ts+bd);
-    src.connect(hp);hp.connect(bp);bp.connect(gate);gate.connect(out); src.start(ts,R()*.5); src.stop(ts+bd+.01);
-    // 2) 전기 웅웅거림: 톱니파가 떨리며 흔들림 (낮은 음은 폰 스피커에서 안 나오므로 300Hz 아래는 깎음)
-    const o=ctx.createOscillator(), hh=ctx.createBiquadFilter(), lp=ctx.createBiquadFilter(), gb=ctx.createGain();
-    o.type='sawtooth'; hh.type='highpass'; hh.frequency.value=320; lp.type='lowpass'; lp.frequency.value=2600*F;
-    gb.gain.value=0;
-    for(let t=0;t<bd;t+=.008){
-      o.frequency.setValueAtTime((last?95+R()*55:120+R()*90)*F,ts+t);
-      gb.gain.setValueAtTime(R()<.25?0:.085*lv*(last?Math.pow(1-t/bd,1.1):1),ts+t);
-    }
-    gb.gain.setValueAtTime(0,ts+bd);
-    o.connect(hh);hh.connect(lp);lp.connect(gb);gb.connect(out); o.start(ts); o.stop(ts+bd+.01);
-    // 3) 시작 순간의 짧은 전기 '찌' (높은 음이 순식간에 내려옴)
-    const z=ctx.createOscillator(), gz=ctx.createGain();
-    z.type='sine'; z.frequency.setValueAtTime((3000-bi*400)*F,ts); z.frequency.exponentialRampToValueAtTime(900*F,ts+.035);
-    gz.gain.setValueAtTime(.0001,ts); gz.gain.linearRampToValueAtTime(.09*lv,ts+.003); gz.gain.exponentialRampToValueAtTime(.0001,ts+.04);
-    z.connect(gz);gz.connect(out); z.start(ts); z.stop(ts+.05);
-    // 4) 톡톡 튀는 지직: 1~2ms짜리 아주 짧은 잡음 알갱이
-    const n=Math.round(5+bd*45);
-    for(let i=0;i<n;i++){
-      const tc=ts+R()*bd, g=ctx.createGain(), s2=ctx.createBufferSource(), h2=ctx.createBiquadFilter();
-      s2.buffer=noise; h2.type='highpass'; h2.frequency.value=(1200+R()*1600)*F;
-      g.gain.value=(.1+.2*R())*lv*(last?1-(tc-ts)/bd*.6:1);
-      s2.connect(h2);h2.connect(g);g.connect(out); s2.start(tc,R()*.5,.0012+R()*.0018);
-    }
+  // 인공위성 신호처럼: 라디오 주파수를 맞추는 '위이잉' + 삐삐삐릿 텔레메트리 + 멀어지는 반송파 + 은은한 전파 잡음 (모두 부드러운 사인파 중심, 울림 포함)
+  const R=Math.random, F=night?.82:1, FL=.0001, bus=glBus(ctx,out);
+  // 1) 라디오 튜닝: 낮은 음에서 높은 음으로 빠르게 올라갔다 부드럽게 내려앉음, 살짝 떨림(전파 흔들림)
+  {const o=ctx.createOscillator(),g=ctx.createGain(),lf=ctx.createOscillator(),lg=ctx.createGain();
+   o.type='sine'; o.frequency.setValueAtTime(380*F,t0); o.frequency.exponentialRampToValueAtTime(2600*F,t0+.16); o.frequency.exponentialRampToValueAtTime(1400*F,t0+.56);
+   lf.frequency.value=17; lg.gain.value=38; lf.connect(lg); lg.connect(o.frequency);
+   g.gain.setValueAtTime(FL,t0); g.gain.linearRampToValueAtTime(.12,t0+.03); g.gain.setValueAtTime(.12,t0+.16); g.gain.exponentialRampToValueAtTime(FL,t0+.58);
+   o.connect(g); g.connect(bus); o.start(t0); lf.start(t0); o.stop(t0+.6); lf.stop(t0+.6);}
+  // 2) 위성 텔레메트리: 짧은 삐 소리 세 번 + 길게 한 번 (C7·C7·E7·G6, 어울리는 음)
+  [[.17,.045,2093],[.25,.045,2093],[.33,.045,2637],[.43,.1,1568]].forEach(([dt,dur,f])=>{
+    const ts=t0+dt,o=ctx.createOscillator(),g=ctx.createGain();
+    o.type='sine'; o.frequency.value=f*F;
+    g.gain.setValueAtTime(FL,ts); g.gain.linearRampToValueAtTime(.14,ts+.005); g.gain.setValueAtTime(.14,ts+dur-.012); g.gain.exponentialRampToValueAtTime(FL,ts+dur);
+    o.connect(g); g.connect(bus); o.start(ts); o.stop(ts+dur+.01);
   });
+  // 3) 멀어지는 반송파: 도플러 효과처럼 음이 천천히 내려감
+  {const o=ctx.createOscillator(),g=ctx.createGain();
+   o.type='sine'; o.frequency.setValueAtTime(1250*F,t0+.05); o.frequency.exponentialRampToValueAtTime(900*F,t0+.55);
+   g.gain.setValueAtTime(FL,t0+.05); g.gain.linearRampToValueAtTime(.04,t0+.1); g.gain.exponentialRampToValueAtTime(FL,t0+.56);
+   o.connect(g); g.connect(bus); o.start(t0+.05); o.stop(t0+.6);}
+  // 4) 은은한 전파 잡음: 거칠지 않게 높은 소리를 깎고, 신호가 약해졌다 강해졌다 하듯 천천히 일렁임
+  {const src=ctx.createBufferSource(),hp=ctx.createBiquadFilter(),bp=ctx.createBiquadFilter(),lp=ctx.createBiquadFilter(),g=ctx.createGain();
+   src.buffer=noise; src.loop=true; hp.type='highpass'; hp.frequency.value=500; bp.type='bandpass'; bp.frequency.value=1900*F; bp.Q.value=.5; lp.type='lowpass'; lp.frequency.value=3400*F;
+   g.gain.setValueAtTime(FL,t0);
+   for(let t=.012;t<=.55;t+=.012){const env=Math.min(1,t/.03)*Math.pow(1-t/.55,.9); g.gain.linearRampToValueAtTime(Math.max(FL,.12*env*(.4+.6*R())),t0+t);}
+   g.gain.linearRampToValueAtTime(FL,t0+.57);
+   src.connect(hp);hp.connect(bp);bp.connect(lp);lp.connect(g);g.connect(bus); src.start(t0,R()*.5); src.stop(t0+.6);}
 }
 function glitchSound(){
   if(!soundOn||!AC||AC.state!=='running') return;
@@ -1180,7 +1172,7 @@ async function start(){
   setScene(s0,q.get('static')?false:true);
   if(q.get('static')){const v=scene.view;view.lon=v[0];view.lat=v[1];view.s=fitS(+q.get('z')||v[2]);
     if(q.get('c')){const cc=q.get('c').split(',').map(Number);view.lon=cc[0];view.lat=cc[1];}}
-  if(q.get('debug'))window.__bg={audio:()=>({state:AC&&AC.state,soundOn}),renderGlitch:async()=>{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,oc=new C(1,44100,44100),m=oc.createGain();m.gain.value=.7;m.connect(oc.destination);synthGlitch(oc,m,mkNoise(oc),.01,false);return Array.from((await oc.startRendering()).getChannelData(0));},selectCityKey,setScene,flyTo,selectEdit,setTheme,placeCard,GEOEDITS:typeof GEOEDITS!=='undefined'?GEOEDITS:null};
+  if(q.get('debug'))window.__bg={audio:()=>({state:AC&&AC.state,soundOn}),renderGlitch:async()=>{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,oc=new C(1,53000,44100),m=oc.createGain();m.gain.value=1;m.connect(oc.destination);synthGlitch(oc,m,mkNoise(oc),.01,false);return Array.from((await oc.startRendering()).getChannelData(0));},selectCityKey,setScene,flyTo,selectEdit,setTheme,placeCard,GEOEDITS:typeof GEOEDITS!=='undefined'?GEOEDITS:null};
   requestAnimationFrame(frame);
   booted=true;
   $('#loading').classList.add('hide');
