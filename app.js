@@ -565,7 +565,7 @@ function drawPolities(){
   const items=[];
   const focus=sel&&sel.type==='polity'?sel.p:null;      // 하나를 고르면 나머지는 흐리게 → 그 영토가 또렷하게
   // 0) 성경 밖 세계의 옛 나라: 보라색 빗금(나라) · 점무늬(문화권·부족 지역). 성경 나라 아래에 깔림
-  if(showWorld&&wlayers.length){
+  if(worldOn()&&wlayers.length){
     const pat=worldPat(), wsel=sel&&sel.type==='world'?sel.w:null;
     wlayers.slice().sort((a,b)=>b.w._area-a.w._area).forEach(l=>{
       if(l.a<=.01) return; const w=l.w;
@@ -725,7 +725,7 @@ function drawTop(now){
   });
 
   // 성경 밖 세계의 나라 이름(보라색 기울임) · 옛 도시(◇)
-  if(mode!=='now'&&showWorld&&wlayers.length){
+  if(mode!=='now'&&worldOn()&&wlayers.length){
     const wsel=sel&&sel.type==='world'?sel.w:null, bothM=mode==='both';
     wlayers.forEach(l=>{
       const w=l.w; if(l.t!==1||l.a<.45||w._hid) return;
@@ -1057,7 +1057,7 @@ function tap(x,y){
     if(mode!=='now'){
       const cand=layers.filter(l=>l.t===1&&l.a>.5&&l.p._r.some(r=>d3.geoContains(r.feat,ll)));
       if(cand.length){cand.sort((a,b)=>a.p._area-b.p._area);selectPolity(cand[0].p);return;}
-      if(showWorld){
+      if(worldOn()){
         const wc=wlayers.filter(l=>l.t===1&&l.a>.5&&l.w._r.some(r=>d3.geoContains(r.feat,ll)));
         if(wc.length){wc.sort((a,b)=>(a.w.z?1:0)-(b.w.z?1:0)||a.w._area-b.w._area);selectWorld(wc[0].w);return;}
       }
@@ -1106,11 +1106,11 @@ function selectPolity(p){
 function selectWorld(w){
   sel={type:'world',w};
   const y=w.y[0]<=-9000&&w.y[1]>=9000?'오래전부터 지금까지':rangeText(w.y[0],w.y[1]);
-  showCard({title:w.n,sub:(w.s?w.s+' · ':'')+y,ref:'성경 밖 세계',desc:w.d+'\n\n경계는 학계의 일반적인 설명을 바탕으로 어림잡아 그린 것입니다.',col:accent(TH.id==='night'?'#c8b0f6':'#563a8a')});dirty=true;
+  showCard({title:w.n,sub:(w.s?w.s+' · ':'')+y,ref:'성경 밖 세계 · 학계 연대',desc:w.d+'\n\n경계는 학계의 일반적인 설명을 바탕으로 어림잡아 그린 것입니다.',col:accent(TH.id==='night'?'#c8b0f6':'#563a8a')});dirty=true;
 }
 function selectWCity(c){
   sel={type:'wcity',c};
-  showCard({title:c[0],sub:rangeText(c[3],c[4]),ref:'성경 밖 세계',desc:c[6],col:accent(TH.id==='night'?'#c8b0f6':'#563a8a')});dirty=true;
+  showCard({title:c[0],sub:rangeText(c[3],c[4]),ref:'성경 밖 세계 · 학계 연대',desc:c[6],col:accent(TH.id==='night'?'#c8b0f6':'#563a8a')});dirty=true;
 }
 function selectCity(c){
   sel={type:'city',key:c.key};
@@ -1247,13 +1247,63 @@ function updateLand(){
   b.style.display='inline-block';b.innerHTML='';b.appendChild(document.createTextNode('이 땅의 이름 · '));b.appendChild(mk('b','',n));
 }
 
+/* ───────── 연대 안내: 이 장면의 연도를 얼마나 믿을 수 있는지 ───────── */
+const CHR_G={
+  sure:['연대 확실','고대의 여러 기록으로 확인되는 연대입니다.'],
+  approx:['대략의 연대','대체로 이 무렵으로 보지만 수십 년쯤 차이가 날 수 있습니다.'],
+  dispute:['학설 갈림','학자와 교단에 따라 연대가 크게 달라집니다.'],
+  none:['연대 없음','성경이 연도를 알려 주지 않는 시대입니다.']};
+const CHR_COMMON='성경 장면의 연도는 보수적 연대를 따랐고, 성경 밖 세계 나라의 연도는 일반 학계의 연대입니다. 두 연대는 서로 어긋날 수 있어, 같은 해라고 단정하지 않고 견주어 보기 위한 눈금으로만 쓰였습니다.';
+const CHRONO={
+ eden:{g:'none',n:'성경은 창조의 연도를 알려 주지 않습니다. 교회 안에서도 젊은 지구, 오랜 지구, 창조의 날을 다르게 읽는 입장 등으로 해석이 갈립니다. 이 지구본은 어느 쪽도 정하지 않고 연도를 붙이지 않았습니다.'},
+ flood:{g:'none',n:'홍수의 연도도 성경에 없습니다. 족보를 이어 계산한 연대(BC 2300~2400년경 등)가 있으나, 족보에 빈 세대가 있다고 보는 입장도 있어 확정할 수 없습니다. 홍수의 범위(지역적·전 지구적)도 해석이 갈립니다.'},
+ babel:{g:'none',disp:'연대 미정',n:'바벨탑과 민족의 분산도 연도가 성경에 없습니다. 창세기 10–11장 족보를 이어 BC 2200년경으로 계산하기도 하지만 확정이 아닙니다.'},
+ abraham:{g:'dispute',n:'족장 시대의 연대는 출애굽 연대와 이집트 체류 기간(창 15:13; 출 12:40) 해석에 따라 학자마다 수백 년까지 달라집니다. 여기서는 이른 출애굽 연대(BC 1446)에서 거슬러 올라간 값입니다.'},
+ jacob:{g:'dispute',n:'족장 시대의 연대는 출애굽 연대와 이집트 체류 기간 해석에 따라 수백 년까지 달라집니다. 여기서는 이른 출애굽 연대(BC 1446)에서 거슬러 올라간 값입니다.'},
+ joseph:{g:'dispute',n:'요셉과 이집트 이주의 연대는 출애굽 연대와 체류 기간(430년) 해석에 따라 달라집니다. 여기서는 이른 출애굽 연대(BC 1446)에서 거슬러 올라간 값입니다.'},
+ exodus:{g:'dispute',n:'출애굽은 이른 연대(BC 1446, 왕상 6:1 기준)와 늦은 연대(BC 1270~1250년경, 람세스 시대 근거)로 갈립니다. 이 지구본은 이른 연대를 따랐습니다.'},
+ conquest:{g:'dispute',n:'가나안 정복 연대는 출애굽 연대를 따라 달라집니다. 이른 연대로는 BC 1406년경, 늦은 연대로는 BC 1230년경입니다. 여기서는 이른 연대를 따랐습니다.'},
+ judges:{g:'dispute',n:'사사 시대는 약 300년 안팎의 기간이며, 출애굽 연대와 사사들의 활동 기간을 어떻게 겹쳐 셈하느냐에 따라 달라집니다.'},
+ saul:{g:'approx',n:'통일왕국의 연대는 비교적 가깝게 모이지만(사울 BC 1050년경) 학자에 따라 수십 년쯤 어긋납니다.'},
+ david:{g:'approx',n:'다윗의 즉위는 BC 1010~1000년경으로 봅니다. 학자에 따라 수십 년쯤 어긋납니다.'},
+ solomon:{g:'approx',n:'솔로몬의 통치는 BC 970~931년경으로 봅니다. 학자에 따라 수십 년쯤 어긋납니다.'},
+ divided:{g:'approx',n:'왕국이 둘로 갈라진 때는 BC 931년경으로 봅니다. 화면의 BC 850년은 그 뒤 한 장면을 보이기 위한 연도입니다.'},
+ assyria:{g:'sure',n:'앗시리아 기록과 성경이 함께 증언해, 사마리아의 함락(BC 722년 또는 721년)은 비교적 확실한 연대입니다.'},
+ babylon:{g:'sure',n:'예루살렘 함락은 바빌로니아 연대기로 확인되며 BC 586년입니다(587년으로 보는 학자도 있어 1년쯤 차이가 납니다).'},
+ persia1:{g:'sure',n:'고레스가 바빌론을 차지하고 귀환을 허락한 때는 BC 539~538년으로, 페르시아 쪽 기록으로도 확인됩니다.'},
+ persia2:{g:'approx',n:'에스라·느헤미야 시대의 연대는 대략의 값입니다. 아닥사스다가 어느 왕이냐에 따라 수십 년 차이가 납니다.'},
+ alex:{g:'sure',n:'알렉산더 대왕의 죽음(BC 323년)은 확실한 연대입니다.'},
+ hellen:{g:'approx',n:'그리스 제국이 나뉜 뒤의 한 장면으로, 이 무렵이라는 뜻의 대략의 연대입니다.'},
+ hasmon:{g:'approx',n:'마카비 항쟁은 BC 167년에 시작되고, 하스몬 왕조는 BC 140~37년경입니다. 화면의 BC 100년은 그 시기의 한 장면입니다.'},
+ herod:{g:'approx',n:'헤롯의 죽음을 BC 4년으로 보는 견해가 일반적이어서, 예수님의 탄생은 BC 6~4년경으로 봅니다.'},
+ jesus:{g:'approx',n:'공생애와 십자가는 AD 30년 또는 33년으로 봅니다.'},
+ paul:{g:'approx',n:'바울의 선교여행은 AD 46~60년대로 보며, 세부 연도는 학자마다 조금씩 다릅니다.'},
+ rev:{g:'approx',n:'예루살렘 멸망은 AD 70년으로 확실합니다. 요한계시록은 AD 95년경으로 보는 견해가 전통적이고, 60년대로 보는 견해도 있습니다.'}
+};
+let wForce=false;   // 연대 없는 장면에서 사용자가 직접 '세계'를 켠 경우
+const worldOn=()=>showWorld&&(!scene||!scene._ch||scene._ch.g!=='none'||wForce);
+function updateChronoUI(){
+  if(!scene) return; const ch=scene._ch, b=$('#cbadge'), kr=$('#korea');
+  b.className='cb g-'+ch.g; b.textContent=CHR_G[ch.g][0]+' ⓘ';
+  if(ch.g==='none'&&!worldOn()){kr.className='mute';kr.textContent='연도가 없는 시대라 세계사와 비교하지 않습니다 (‘세계’ 버튼으로 보기)';}
+  else{kr.className='';kr.textContent=scene.korea?'🇰🇷 '+scene.korea.replace(/^한반도:\s*/,'한반도(학계 기준): '):'';}
+  const t=$('#tWorld'),on=worldOn(); t.textContent=on?'세계 ✓':'세계'; t.classList.toggle('on',on);
+  updateKey();
+}
+function showChronoCard(){
+  const ch=scene._ch; sel=null;
+  showCard({title:CHR_G[ch.g][0],sub:ch.disp||(scene.yb+(scene.ys?' '+scene.ys:'')),ref:'연대 안내',desc:ch.n+'\n\n'+CHR_G[ch.g][1]+'\n\n'+CHR_COMMON,col:ch.g==='dispute'?'#ffd08a':ch.g==='sure'?'#8fe0b8':ch.g==='none'?'#cdb8ff':'#9fd3f0'});
+  dirty=true;
+}
+
 /* ───────── 장면 전환·UI ───────── */
 function setScene(i,fly){
   i=clamp(i,0,SCENES.length-1);sceneI=i;scene=SCENES[i];prepScene(scene);Ys=scene._y;updateLand();
+  scene._ch=CHRONO[scene.id]||{g:'approx',n:''};wForce=false;
   setScenePolys(scene);setWorldLayers();overlayA=0;
   sel=null;$('#card').classList.remove('show');
-  $('#yb').textContent=scene.yb;$('#ys').textContent=scene.ys||'';$('#yn').textContent=String(i+1).padStart(2,'0')+' / '+SCENES.length;
-  $('#era').textContent=ERA_NAME[scene.era]||'';$('#korea').textContent=scene.korea?'🇰🇷 '+scene.korea.replace(/^한반도:\s*/,'한반도: '):'';
+  $('#yb').textContent=scene._ch.disp||scene.yb;$('#ys').textContent=scene._ch.disp?'':(scene.ys||'');$('#yn').textContent=String(i+1).padStart(2,'0')+' / '+SCENES.length;
+  $('#era').textContent=ERA_NAME[scene.era]||'';updateChronoUI();
   $('#st').textContent=scene.title;$('#sref').textContent=scene.ref||'';
   const sum=$('#sum');sum.textContent=scene.sum||'';sum.classList.remove('open');
   $('#sl').value=i;
@@ -1285,7 +1335,8 @@ function buildUI(){
   let globeOn=false;
   $('#tGlobe').onclick=()=>{globeOn=!globeOn;$('#tGlobe').textContent=globeOn?'장면으로':'지구 전체';
     if(globeOn)flyTo(view.lon,view.lat,150,1500);else flyTo(scene.view[0],scene.view[1],scene.view[2],1500);};
-  $('#tWorld').onclick=()=>{showWorld=!showWorld;$('#tWorld').textContent=showWorld?'세계 ✓':'세계';$('#tWorld').classList.toggle('on',showWorld);updateKey();dirty=true;};
+  $('#tWorld').onclick=()=>{if(scene&&scene._ch&&scene._ch.g==='none'){wForce=!wForce;if(wForce)showWorld=true;}else showWorld=!showWorld;updateChronoUI();dirty=true;};
+  $('#cbadge').onclick=showChronoCard;
   $('#tGeo').onclick=()=>{showGeo=!showGeo;$('#tGeo').textContent=showGeo?'지리 ✓':'지리';$('#tGeo').classList.toggle('on',showGeo);dirty=true;};
   $('#tRelief').onclick=()=>{showRelief=!showRelief;$('#tRelief').textContent=showRelief?'고저 ✓':'고저';$('#tRelief').classList.toggle('on',showRelief);$('#legend').classList.toggle('show',showRelief);dirty=true;};
   document.querySelectorAll('#themeSw button').forEach(b=>b.onclick=()=>{if(TH.id===b.dataset.t)return;setTheme(b.dataset.t);toast(b.dataset.t==='night'?'야간모드를 켰습니다 (어두운 화면)':'주간모드를 켰습니다 (밝은 화면)');});
@@ -1313,7 +1364,7 @@ function setTheme(id){
 let toastT=0;
 function updateKey(){
   const k=$('#key'); if(!k) return;
-  const o='<span class="kc old"><b>옛 나라</b></span>', w=showWorld?'<span class="kc wld"><em>세계 각지</em>'+(mode==='old'?'<u>빗금 = 나라<br>점 = 문화권</u>':'')+'</span>':'', n='<span class="kc now"><i>지금 나라</i><u>★ 수도<br>○ 제2도시</u></span>';
+  const o='<span class="kc old"><b>옛 나라</b></span>', w=worldOn()?'<span class="kc wld"><em>세계 각지</em>'+(mode==='old'?'<u>빗금 = 나라<br>점 = 문화권<br>학계 연대 기준</u>':'')+'</span>':'', n='<span class="kc now"><i>지금 나라</i><u>★ 수도<br>○ 제2도시</u></span>';
   k.innerHTML=mode==='old'?o+w:mode==='now'?n:o+w+n;
 }
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2600);}
